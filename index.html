@@ -71,6 +71,13 @@ function show(rows,title){
 }
 let ALL=[];
 const prop=(o,re)=>o[Object.keys(o||{}).find(k=>re.test(k))];
+const cityKey=t=>norm(t).replace(/\bste?\b\.?/g,m=>m.startsWith('ste')?'sainte':'saint').replace(/\s+/g,' ').trim();
+const isCaps=t=>t===t.toUpperCase();
+const score=t=>(isCaps(t)?0:100)+(t.normalize('NFD').match(/[\u0300-\u036f]/g)||[]).length*10+(t.match(/-/g)||[]).length;
+const title=t=>t.toLowerCase().replace(/(^|[\s\-'’])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+function groupCities(list){const best=new Map();
+ list.forEach(s=>{const k=cityKey(s.city);s.ck=k;if(k&&(!best.has(k)||score(s.city)>score(best.get(k))))best.set(k,s.city)});
+ return [...best].map(([k,n])=>({slug:k,name:isCaps(n)?title(n):n})).sort((a,b)=>a.name.localeCompare(b.name,'fr'))}
 async function fetchData(){
  const r=await fetch('https://regieessencequebec.ca/stations.geojson.gz',{cache:'no-cache'});if(!r.ok)throw Error('HTTP '+r.status);
  let b=await r.arrayBuffer();const u=new Uint8Array(b);
@@ -81,15 +88,15 @@ async function fetchData(){
   const address=prop(p,/^address$/i)||'',brand=prop(p,/^brand/i)||'',name=prop(p,/^name$/i)||brand;
   return{id:lat.toFixed(4)+','+lng.toFixed(4),lat,lng,address,name:brand&&!name.toLowerCase().includes(brand.toLowerCase())?brand+' – '+name:name,city:address.split(',').pop().trim(),all:[val(/r[ée]g|ordinaire/i),val(/super/i),val(/diesel/i)]}});
  if(!ALL.some(s=>s.all[0]))throw Error('format inattendu : '+Object.keys(f[0].properties).join(', '));
- cities=[...new Set(ALL.map(s=>s.city))].sort((a,b)=>a.localeCompare(b,'fr')).map(c=>({name:c,slug:c}));
+ cities=groupCities(ALL);
  $('when').textContent='Dernière actualisation : '+new Date().toLocaleString('fr-CA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}
 const km=(a,s)=>{const r=Math.PI/180,x=(s.lng-a[1])*r*Math.cos((a[0]+s.lat)*r/2),y=(s.lat-a[0])*r;return Math.hypot(x,y)*6371};
 function load(){
  const i=['ordinaire','super','diesel'].indexOf(fuel);$('sign').hidden=true;$('sign').removeAttribute('style');$('list').replaceChildren();
  if(!ALL.length)return;
  if(!sel&&!here){$('status').textContent='Position non disponible. Autorisez la localisation ou cherchez une ville.';return}
- const rows=ALL.filter(s=>s.all[i]>0&&(sel?s.city===sel:km(here,s)<=30)).map(s=>({...s,p:s.all[i],d:here?km(here,s):null})).sort((a,b)=>a.p-b.p||a.d-b.d).slice(0,10);
- $('status').textContent=sel?'Stations à '+sel+'.':'Stations à 30 km ou moins (à vol d’oiseau).';show(rows,'Le moins cher')}
+ const rows=ALL.filter(s=>s.all[i]>0&&(sel?s.ck===sel:km(here,s)<=30)).map(s=>({...s,p:s.all[i],d:here?km(here,s):null})).sort((a,b)=>a.p-b.p||a.d-b.d).slice(0,10);
+ $('status').textContent=sel?'Stations à '+$('city').value+'.':'Stations à 30 km ou moins (à vol d’oiseau).';show(rows,'Le moins cher')}
 const locate=()=>new Promise(res=>{if(!navigator.geolocation)return res();navigator.geolocation.getCurrentPosition(p=>res([p.coords.latitude,p.coords.longitude]),()=>res(),{timeout:10000,enableHighAccuracy:true})});
 let last=0;
 async function refresh(){$('status').textContent='Recherche des prix…';try{here=await locate()||here;await fetchData();last=Date.now();load()}catch(e){$('status').textContent='Impossible d’obtenir les prix ('+e.message+').'}}
