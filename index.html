@@ -99,7 +99,10 @@ function load(){
  $('status').textContent=sel?'Stations à '+$('city').value+'.':'Stations à 30 km ou moins (à vol d’oiseau).';show(rows,'Le moins cher')}
 const locate=()=>new Promise(res=>{if(!navigator.geolocation)return res();navigator.geolocation.getCurrentPosition(p=>res([p.coords.latitude,p.coords.longitude]),()=>res(),{timeout:10000,enableHighAccuracy:true})});
 let last=0;
-async function refresh(){$('status').textContent='Recherche des prix…';try{here=await locate()||here;await fetchData();last=Date.now();load()}catch(e){$('status').textContent='Impossible d’obtenir les prix ('+e.message+').'}}
+async function refresh(){const btn=$('ref');btn.disabled=true;btn.textContent='Actualisation…';$('status').textContent='Recherche des prix…';
+ try{await fetchData();$('when').textContent='Dernière actualisation : '+new Date().toLocaleTimeString('fr-CA');last=Date.now();load();locate().then(p=>{if(p){here=p;load()}})}
+ catch(e){$('status').textContent='Impossible d’obtenir les prix ('+e.message+').';$('when').textContent='Échec de l’actualisation à '+new Date().toLocaleTimeString('fr-CA')}
+ finally{btn.disabled=false;btn.textContent='Actualiser les prix'}}
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fuel=b.dataset.f;document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
 $('city').oninput=suggest;$('ref').onclick=refresh;
 setInterval(refresh,36e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-last>36e5)refresh()});
